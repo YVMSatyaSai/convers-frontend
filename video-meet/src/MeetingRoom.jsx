@@ -22,11 +22,15 @@ function MeetingRoom() {
     const [nameEntered, setNameEntered] = useState(false);
     const [participants, setParticipants] = useState([]);
     const [message, setMessage] = useState("");
+    const [handRaised, setHandRaised] = useState(false);
     const [chatMessages, setChatMessages] = useState([]);
     const [localCaption, setLocalCaption] = useState("");
     const [remoteCaption, setRemoteCaption] = useState("");
+    const [remoteHandRaised, setRemoteHandRaised] = useState(false);
     const [captionEnabled, setCaptionEnabled] = useState(false);
     const [recording, setRecording] = useState(false);
+    const [remoteMicOn, setRemoteMicOn] = useState(true);
+    const [remoteCameraOn, setRemoteCameraOn] = useState(true);
 
     const startCaption = () => {
 
@@ -315,8 +319,7 @@ socketRef.current =
             );
         };
 
-        socketRef.current.onmessage =
-            async (event) => {
+        socketRef.current.onmessage = async (event) => {
 
                 try {
 
@@ -388,6 +391,24 @@ socketRef.current =
                         );
                     }
 
+                    if (data.type === "mic") {
+
+    if (data.userName !== userName) {
+        setRemoteMicOn(data.enabled);
+    }
+
+    return;
+}
+
+if (data.type === "camera") {
+
+    if (data.userName !== userName) {
+        setRemoteCameraOn(data.enabled);
+    }
+
+    return;
+}
+
                     if (data.type === "answer") {
 
                         console.log(
@@ -424,6 +445,17 @@ socketRef.current =
                         ]);
                     }
 
+    if (data.type === "hand") {
+
+    console.log("Hand message received:", data);
+
+    if (data.userName !== userName) {
+        setRemoteHandRaised(data.raised);
+    }
+
+    return;
+}
+
                     if (data.type === "caption") {
 
                         if (data.userName !== userName) {
@@ -435,6 +467,20 @@ socketRef.current =
 
                         return;
                     }
+
+                    if (data.type === "recording") {
+
+    if (data.status === "started") {
+
+        alert(data.userName + " started recording the meeting.");
+
+    } else {
+
+        alert(data.userName + " stopped recording the meeting.");
+    }
+
+    return;
+}
 
                     if (data.type === "user-left") {
 
@@ -704,6 +750,14 @@ socketRef.current =
         console.log(
             "Recording Started"
         );
+        socketRef.current.send(
+    JSON.stringify({
+        type: "recording",
+        meetingId: meetingId,
+        userName: userName,
+        status: "started"
+    })
+);
     };
     const stopRecording = () => {
 
@@ -748,6 +802,14 @@ socketRef.current =
         console.log(
             "Recording Stopped"
         );
+        socketRef.current.send(
+    JSON.stringify({
+        type: "recording",
+        meetingId: meetingId,
+        userName: userName,
+        status: "stopped"
+    })
+);
     };
     const toggleCamera = () => {
 
@@ -761,6 +823,14 @@ socketRef.current =
         setCameraOn(
             videoTrack.enabled
         );
+        socketRef.current.send(
+    JSON.stringify({
+        type: "camera",
+        meetingId,
+        userName,
+        enabled: videoTrack.enabled
+    })
+);
     };
 
     const toggleMic = () => {
@@ -772,10 +842,38 @@ socketRef.current =
         audioTrack.enabled =
             !audioTrack.enabled;
 
-        setMicOn(
-            audioTrack.enabled
-        );
+        setMicOn(audioTrack.enabled);
+        socketRef.current.send(
+    JSON.stringify({
+        type: "mic",
+        meetingId,
+        userName,
+        enabled: audioTrack.enabled
+    })
+);
     };
+
+    const toggleHand = () => {
+
+    const raised = !handRaised;
+
+    setHandRaised(raised);
+
+    if (
+        socketRef.current &&
+        socketRef.current.readyState === WebSocket.OPEN
+    ) {
+
+        socketRef.current.send(
+            JSON.stringify({
+                type: "hand",
+                meetingId: meetingId,
+                userName: userName,
+                raised: raised
+            })
+        );
+    }
+};
 
     const leaveMeeting = () => {
 
@@ -886,6 +984,10 @@ socketRef.current =
                 Share Screen
             </button>
 
+            <button onClick={toggleHand}>
+    {handRaised ? "✋ Lower Hand" : "✋ Raise Hand"}
+</button>
+
             <button
                 onClick={
                     captionEnabled
@@ -911,49 +1013,176 @@ socketRef.current =
                     marginTop: "30px"
                 }}
             >
-                <div>
-                    <h3>{userName}</h3>
+                
 
-                    <video
-                        ref={videoRef}
-                        autoPlay
-                        playsInline
-                        muted
-                        width="400"
-                    />
-                    <div
-                        style={{
-                            color: "yellow",
-                            fontSize: "18px",
-                            marginTop: "10px",
-                            minHeight: "30px"
-                        }}
-                    >
-                        {localCaption}
-                    </div>
-                </div>
+<div>
 
-                {<div>
-                    <h3>{remoteUserName}</h3>
+    <h3>{userName}</h3>
 
-                    <video
-                        ref={remoteVideoRef}
-                        autoPlay
-                        playsInline
-                        width="400"
-                    />
-                    <div
-                        style={{
-                            color: "cyan",
-                            fontSize: "18px",
-                            marginTop: "10px",
-                            minHeight: "30px"
-                        }}
-                    >
-                        {remoteCaption}
-                    </div>
+    <div
+        style={{
+            position: "relative",
+            display: "inline-block"
+        }}
+    >
 
-                </div>}
+        <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            width="400"
+        />
+
+        {/* Mic Icon */}
+        {!micOn && (
+            <div
+                style={{
+                    position: "absolute",
+                    top: "10px",
+                    left: "10px",
+                    fontSize: "30px",
+                    background: "black",
+                    borderRadius: "50%",
+                    padding: "5px"
+                }}
+            >
+                🎤❌
+            </div>
+        )}
+
+        {/* Camera Icon */}
+        {!cameraOn && (
+            <div
+                style={{
+                    position: "absolute",
+                    top: "55px",
+                    left: "10px",
+                    fontSize: "30px",
+                    background: "black",
+                    borderRadius: "50%",
+                    padding: "5px"
+                }}
+            >
+                📷❌
+            </div>
+        )}
+
+        {/* Hand Raise */}
+        {handRaised && (
+            <div
+                style={{
+                    position: "absolute",
+                    top: "10px",
+                    right: "10px",
+                    fontSize: "35px",
+                    background: "black",
+                    borderRadius: "50%",
+                    padding: "5px"
+                }}
+            >
+                ✋
+            </div>
+        )}
+
+    </div>
+
+    <div
+        style={{
+            color: "yellow",
+            fontSize: "18px",
+            marginTop: "10px",
+            minHeight: "30px"
+        }}
+    >
+        {localCaption}
+    </div>
+
+</div>
+
+<div>
+
+    <h3>{remoteUserName}</h3>
+
+    <div
+        style={{
+            position: "relative",
+            display: "inline-block"
+        }}
+    >
+
+        <video
+            ref={remoteVideoRef}
+            autoPlay
+            playsInline
+            width="400"
+        />
+
+        {/* Remote Mic */}
+        {!remoteMicOn && (
+            <div
+                style={{
+                    position: "absolute",
+                    top: "10px",
+                    left: "10px",
+                    fontSize: "30px",
+                    background: "black",
+                    borderRadius: "50%",
+                    padding: "5px"
+                }}
+            >
+                🎤❌
+            </div>
+        )}
+
+        {/* Remote Camera */}
+        {!remoteCameraOn && (
+            <div
+                style={{
+                    position: "absolute",
+                    top: "55px",
+                    left: "10px",
+                    fontSize: "30px",
+                    background: "black",
+                    borderRadius: "50%",
+                    padding: "5px"
+                }}
+            >
+                📷❌
+            </div>
+        )}
+
+        {/* Remote Hand */}
+        {remoteHandRaised && (
+            <div
+                style={{
+                    position: "absolute",
+                    top: "10px",
+                    right: "10px",
+                    fontSize: "35px",
+                    background: "black",
+                    borderRadius: "50%",
+                    padding: "5px"
+                }}
+            >
+                ✋
+            </div>
+        )}
+
+    </div>
+
+    <div
+        style={{
+            color: "cyan",
+            fontSize: "18px",
+            marginTop: "10px",
+            minHeight: "30px"
+        }}
+    >
+        {remoteCaption}
+    </div>
+
+</div>
 
 
 
